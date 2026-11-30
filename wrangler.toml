@@ -38,3 +38,8 @@ GOOGLE_DRIVE_PARENT_FOLDER_ID = "0ADsUTq_SmUjEUk9PVA"
 #   COMMAND_CENTER_TOKEN             - optional: lets LetLois Command Center read the file browser
 #                                      (/admin/api/files, /admin/download). At least 32 characters;
 #                                      the same value goes in Command Center's ONBOARDING_API_TOKEN.
+
+# Keep the worker's own logs (console.error in submit-assets, copy-to-drive and upload),
+# so a failed submission can be traced afterwards instead of guessed at.
+[observability]
+enabled = true

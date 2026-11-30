@@ -1771,6 +1771,14 @@
       finally { const w = waiting.shift(); if (w) w(); else inflight--; }
     }
     const uploadedFiles = new WeakMap();   // File -> { key, name, size }; lets a retry skip finished files
+    // One id per submission, kept across retries, so the server can tell a repeat of
+    // the final message from a new submission and never files the same one twice.
+    let submissionId = null;
+    function newSubmissionId() {
+      try { if (global.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) { /* older browser */ }
+      const hex = n => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+      return hex(8) + "-" + hex(4) + "-4" + hex(3) + "-a" + hex(3) + "-" + hex(12);
+    }
     const up = { total: 0, done: 0, count: 0, finished: 0 };
 
     function uploadPercent() { return up.total > 0 ? Math.min(100, Math.floor((up.done / up.total) * 100)) : 0; }
@@ -1907,10 +1915,15 @@
         fileSteps.forEach(s => {
           uploaded[s.id] = (answers[s.id] || []).map(f => uploadedFiles.get(f)).filter(Boolean);
         });
-        await sendJson(CONFIG.apiEndpoint, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(Object.assign({}, payload, { uploaded_files: uploaded }))
-        });
+        // The files are safe in storage at this point, so this last small message
+        // is retried like every upload request. Without it, one dropped request
+        // after a long upload left the files stranded and never copied to Drive.
+        if (!submissionId) submissionId = newSubmissionId();
+        const body = JSON.stringify(Object.assign({}, payload, { uploaded_files: uploaded, submission_id: submissionId }));
+        await withRetry(() => sendJson(CONFIG.apiEndpoint, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: body
+        }));
+        submissionId = null;
       } finally {
         global.removeEventListener("beforeunload", warn);
         try { if (lock) await lock.release(); } catch (e) { /* ignore */ }
