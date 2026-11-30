@@ -59,7 +59,13 @@ export async function handleSubmitAssets(request, env) {
       videos: cleanLink(data.videos_link)
     };
 
-    const id = crypto.randomUUID();
+    // The form sends its own id and retries this message if the answer gets lost,
+    // so a repeat of a submission already filed is acknowledged, not filed twice.
+    const sentId = String(data.submission_id || "");
+    const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sentId) ? sentId.toLowerCase() : crypto.randomUUID();
+    const already = await env.DB.prepare("SELECT drive_folder_url FROM assets_submissions WHERE id = ?").bind(id).first();
+    if (already) return json({ ok: true, id, driveFolderUrl: already.drive_folder_url || "", repeat: true });
+
     const submittedAt = new Date().toISOString();
     const slug = slugify(businessName);
     const r2Url = fileCount > 0 || hasLinks(links)
